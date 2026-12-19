@@ -1,5 +1,9 @@
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from members.models import Member
 
@@ -153,13 +157,82 @@ class WriteTests(TestCase):
 
 
 class ResonanceTests(TestCase):
-    def test_resonating_twice_takes_it_back(self):
-        shown = experience(member())
+    def setUp(self):
+        self.shown = experience(member())
+        self.story_url = self.shown.get_absolute_url()
+        self.resonate_url = reverse("resonate", args=[self.shown.pk])
+
+    def test_pending_me_too_is_applied_once_after_joining(self):
+        self.client.post(self.resonate_url)
+        self.assertFalse(Resonance.objects.exists())
+
+        response = self.client.post(
+            reverse("join"),
+            {
+                "username": "test-joiner",
+                "password1": "a-long-pass-7",
+                "password2": "a-long-pass-7",
+                "next": self.story_url,
+            },
+            follow=True,
+        )
+
+        self.assertTrue(response.context["resonated"])
+        self.assertEqual(response.context["resonance_count"], 1)
+        self.assertEqual(self.shown.resonances.get().member.username, "test-joiner")
+        self.client.post(self.resonate_url)
+        self.assertFalse(self.shown.resonances.exists())
+        self.client.get(self.story_url)
+        self.assertFalse(self.shown.resonances.exists())
+
+    def test_pending_me_too_does_not_toggle_off_an_existing_one(self):
+        reader = member("reader")
+        existing = Resonance.objects.create(member=reader, experience=self.shown)
+        self.client.post(self.resonate_url)
+        self.client.force_login(reader)
+
+        response = self.client.get(self.story_url)
+
+        self.assertTrue(response.context["resonated"])
+        self.assertEqual(self.shown.resonances.get(), existing)
+
+    def test_pending_me_too_expires_after_an_hour(self):
+        self.client.post(self.resonate_url)
+        later = timezone.now() + timedelta(hours=1)
         self.client.force_login(member("reader"))
-        url = reverse("resonate", args=[shown.pk])
-        self.client.post(url)
+
+        with patch("django.utils.timezone.now", return_value=later):
+            response = self.client.get(self.story_url)
+
+        self.assertFalse(response.context["resonated"])
+        self.assertFalse(self.shown.resonances.exists())
+        self.client.get(self.story_url)
+        self.assertFalse(self.shown.resonances.exists())
+
+    def test_pending_me_too_is_not_applied_to_another_story(self):
+        other = experience(self.shown.author, title="Test experience 2")
+        self.client.post(self.resonate_url)
+        self.client.force_login(member("reader"))
+
+        self.client.get(other.get_absolute_url())
+
+        self.assertFalse(Resonance.objects.exists())
+        self.client.get(self.story_url)
+        self.assertEqual(self.shown.resonances.count(), 1)
+
+    def test_pending_me_too_does_not_apply_if_story_becomes_hidden(self):
+        self.client.post(self.resonate_url)
+        self.shown.author.withdraw_consent()
+        self.client.force_login(member("reader"))
+
+        self.assertEqual(self.client.get(self.story_url).status_code, 404)
+        self.assertFalse(self.shown.resonances.exists())
+
+    def test_resonating_twice_takes_it_back(self):
+        self.client.force_login(member("reader"))
+        self.client.post(self.resonate_url)
         self.assertEqual(Resonance.objects.count(), 1)
-        self.client.post(url)
+        self.client.post(self.resonate_url)
         self.assertEqual(Resonance.objects.count(), 0)
 
 

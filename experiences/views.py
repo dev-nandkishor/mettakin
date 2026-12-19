@@ -3,6 +3,7 @@ from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
@@ -13,6 +14,8 @@ from .models import Experience, Phenomenon, Practice, Resonance
 
 DRAFT = "draft"
 DRAFT_FIELDS = ["title", "body", "visibility", "practice_name", "phenomena_names"]
+PENDING_RESONANCE = "pending_resonance"
+RESONANCE_TTL_SECONDS = 60 * 60
 
 
 def after(view_name, next_path):
@@ -50,10 +53,21 @@ def home(request):
     )
 
 
+def restore_pending_resonance(request, shown):
+    pending = request.session.get(PENDING_RESONANCE)
+    if pending and pending["experience"] == shown.pk:
+        request.session.pop(PENDING_RESONANCE)
+        if timezone.now().timestamp() - pending["created_at"] < RESONANCE_TTL_SECONDS:
+            # A saved tap adds a resonance; it never toggles an existing one off.
+            Resonance.objects.get_or_create(member=request.user, experience=shown)
+
+
 def experience(request, pk, slug):
     shown = get_object_or_404(Experience.objects.visible_to(request.user), pk=pk)
     if slug != shown.slug:
         return redirect(shown, permanent=True)
+    if request.method == "GET" and request.user.is_authenticated:
+        restore_pending_resonance(request, shown)
     resonated = (
         request.user.is_authenticated and shown.resonances.filter(member=request.user).exists()
     )
@@ -103,6 +117,10 @@ def edit(request, pk):
 def resonate(request, pk):
     shown = get_object_or_404(Experience.objects.visible_to(request.user), pk=pk)
     if not request.user.is_authenticated:
+        request.session[PENDING_RESONANCE] = {
+            "experience": shown.pk,
+            "created_at": timezone.now().timestamp(),
+        }
         return after("join", shown.get_absolute_url())
     resonance, created = Resonance.objects.get_or_create(member=request.user, experience=shown)
     if not created:
