@@ -1,13 +1,14 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from members.models import Member
 
-from .models import Experience, Phenomenon, Resonance
+from .models import Experience, Phenomenon, Practice, Resonance
 
 
 def member(name="test-member", consent=True, **fields):
@@ -81,6 +82,30 @@ class WriteTests(TestCase):
         self.post(title="Test draft")
         self.assertEqual(Experience.objects.get().title, "Test draft")
         self.assertNotIn("draft", self.client.session)
+
+    def test_signed_out_draft_lasts_an_hour_and_signing_in_ends_the_countdown(self):
+        self.post(title="Test draft")
+        self.assertEqual(self.client.session.get_expiry_age(), 60 * 60)
+        self.client.force_login(member())
+        self.assertEqual(self.client.session.get_expiry_age(), settings.SESSION_COOKIE_AGE)
+        self.assertContains(self.client.get(reverse("write")), 'value="Test draft"')
+
+    def test_draft_says_it_is_not_shared_yet(self):
+        self.assertNotContains(self.client.get(reverse("write")), "isn't shared yet")
+        self.post(title="Test draft")
+        self.assertContains(self.client.get(reverse("write")), "isn't shared yet")
+
+    def test_start_over_clears_the_draft_and_shares_nothing(self):
+        for signed_in in (False, True):
+            with self.subTest(signed_in=signed_in):
+                self.client.logout()
+                self.post(title="Test draft")
+                if signed_in:
+                    self.client.force_login(member())
+                response = self.post(title="", discard="1")
+                self.assertRedirects(response, reverse("write"))
+                self.assertNotContains(self.client.get(reverse("write")), "Test draft")
+                self.assertFalse(Experience.objects.exists())
 
     def test_only_the_author_can_edit(self):
         author = member()
@@ -245,6 +270,42 @@ class TagPageTests(TestCase):
         self.assertNotContains(self.client.get(reverse("home")), "Test phenomenon")
         self.client.force_login(member("reader"))
         self.assertContains(self.client.get(url), "Test phenomenon")
+
+
+class ListedExperienceOrderingTests(TestCase):
+    def setUp(self):
+        self.author = member()
+        self.practice = Practice.named("Test practice")
+        self.phenomenon = Phenomenon.named("Test phenomenon")
+        self.parent = experience(self.author, title="Test parent")
+        self.first = experience(
+            self.author, practice=self.practice, in_response_to=self.parent, title="Test one"
+        )
+        self.second = experience(
+            self.author, practice=self.practice, in_response_to=self.parent, title="Test two"
+        )
+        for entry in (self.first, self.second):
+            entry.phenomena.add(self.phenomenon)
+
+        # Creation order and timestamp order differ.
+        Experience.objects.filter(pk=self.first.pk).update(
+            created_at=self.second.created_at + timedelta(seconds=1)
+        )
+
+    def test_tag_pages_show_newest_first(self):
+        for tag in (self.practice, self.phenomenon):
+            with self.subTest(tag=tag):
+                response = self.client.get(tag.get_absolute_url())
+                self.assertEqual(list(response.context["experiences"]), [self.first, self.second])
+
+    def test_answers_show_newest_first(self):
+        response = self.client.get(self.parent.get_absolute_url())
+        self.assertEqual(list(response.context["responses"]), [self.first, self.second])
+
+    def test_same_timestamp_shows_higher_id_first(self):
+        Experience.objects.filter(pk=self.first.pk).update(created_at=self.second.created_at)
+        response = self.client.get(self.practice.get_absolute_url())
+        self.assertEqual(list(response.context["experiences"]), [self.second, self.first])
 
 
 class HomePageTests(TestCase):
