@@ -273,6 +273,16 @@ class ResonanceTests(TestCase):
         self.story_url = self.shown.get_absolute_url()
         self.resonate_url = reverse("resonate", args=[self.shown.pk])
 
+    def test_me_too_control_announces_the_current_state(self):
+        self.client.force_login(member("reader"))
+        self.assertContains(self.client.get(self.story_url), 'aria-pressed="false"')
+
+        self.client.post(self.resonate_url)
+        self.assertContains(self.client.get(self.story_url), 'aria-pressed="true"')
+
+        self.client.post(self.resonate_url)
+        self.assertContains(self.client.get(self.story_url), 'aria-pressed="false"')
+
     def test_pending_me_too_is_applied_once_after_joining(self):
         self.client.post(self.resonate_url)
         self.assertFalse(Resonance.objects.exists())
