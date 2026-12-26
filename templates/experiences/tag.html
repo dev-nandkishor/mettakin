@@ -1,17 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}{{ tag }} in meditation · Mettakin{% endblock %}
+{% block title %}{{ heading }} · Mettakin{% endblock %}
+{% block description %}{{ description }}{% endblock %}
+{% block og_title %}{{ heading }}{% endblock %}
+{% block og_description %}{{ description }}{% endblock %}
 
 {% block main %}
   <section class="panel">
-    <div class="panel-head">
+    <div class="story">
       <a class="crumb" href="{% url 'home' %}">{% include "_i.html" with name="back" %}stories</a>
-      <strong>{{ tag }}</strong>
-      <span>{{ experiences|length }} stor{{ experiences|length|pluralize:"y,ies" }}</span>
+      <h1>{{ heading }}</h1>
+      <div class="meta"><span>{{ experiences|length }} stor{{ experiences|length|pluralize:"y,ies" }}</span></div>
     </div>
     {% for experience in experiences %}
       {% include "experiences/_row.html" %}
     {% endfor %}
+    <div class="panel-body">
+      <a href="{% url 'write' %}">{{ invitation }}</a>
+    </div>
   </section>
 {% endblock %}
 

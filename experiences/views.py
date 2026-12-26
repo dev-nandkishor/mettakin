@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlencode
+from django.utils.text import capfirst
 from django.views.decorators.http import require_POST
 
 from ideas.models import Idea
@@ -197,7 +198,22 @@ def tag_page(request, tag, experiences):
     # A tag only exists for a visitor if they can see at least one experience with it.
     if not experiences:
         raise Http404
-    context = {"tag": tag, "experiences": experiences} | browse(request.user)
+    count = len(experiences)
+    stories = "story" if count == 1 else "stories"
+    if isinstance(tag, Practice):
+        heading = f"{capfirst(tag.name)}: what happened when people practiced"
+        description = f"Read {count} {stories} from people who practiced {tag.name}."
+        invitation = "Is this your practice too?"
+    else:
+        heading = f"{capfirst(tag.name)} in meditation"
+        description = f"Read {count} {stories} about {tag.name} in meditation."
+        invitation = "Did this happen to you?"
+    context = {
+        "experiences": experiences,
+        "heading": heading,
+        "description": description,
+        "invitation": invitation,
+    } | browse(request.user)
     return render(request, "experiences/tag.html", context)
 
 

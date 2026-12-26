@@ -458,6 +458,51 @@ class ResonanceTests(TestCase):
 
 
 class TagPageTests(TestCase):
+    def test_practice_page_has_its_own_heading_description_and_invitation(self):
+        practice = Practice.named("test Practice")
+        experience(member(), practice=practice)
+        response = self.client.get(practice.get_absolute_url())
+        heading = "Test Practice: what happened when people practiced"
+        description = "Read 1 story from people who practiced test Practice."
+        self.assert_tag_metadata(response, heading, description, "Is this your practice too?")
+
+    def test_phenomenon_page_counts_only_stories_the_visitor_can_read(self):
+        phenomenon = Phenomenon.named("test Phenomenon")
+        author = member()
+        public = experience(author)
+        community = experience(author, Experience.Visibility.COMMUNITY)
+        for story in (public, community):
+            story.phenomena.add(phenomenon)
+        url = phenomenon.get_absolute_url()
+        heading = "Test Phenomenon in meditation"
+        invitation = "Did this happen to you?"
+        self.assert_tag_metadata(
+            self.client.get(url),
+            heading,
+            "Read 1 story about test Phenomenon in meditation.",
+            invitation,
+        )
+        self.client.force_login(member("reader"))
+        self.assert_tag_metadata(
+            self.client.get(url),
+            heading,
+            "Read 2 stories about test Phenomenon in meditation.",
+            invitation,
+        )
+
+    def assert_tag_metadata(self, response, heading, description, invitation):
+        self.assertContains(response, f"<h1>{heading}</h1>", html=True)
+        self.assertContains(response, "<h1", count=1)
+        self.assertContains(response, f"<title>{heading} · Mettakin</title>", html=True)
+        self.assertContains(
+            response, f'<meta name="description" content="{description}">', html=True
+        )
+        self.assertContains(response, f'<meta property="og:title" content="{heading}">', html=True)
+        self.assertContains(
+            response, f'<meta property="og:description" content="{description}">', html=True
+        )
+        self.assertContains(response, f'<a href="{reverse("write")}">{invitation}</a>', html=True)
+
     def test_tag_seen_only_in_community_posts_is_hidden_from_visitors(self):
         shown = experience(member(), Experience.Visibility.COMMUNITY)
         shown.phenomena.set([Phenomenon.named("Test phenomenon")])
