@@ -28,6 +28,7 @@ NOT_PAGES = {
     "delete",
     "delete_story",
     "export",
+    "feed",
     "github_webhook",
     "llms.txt",
     "logout",
