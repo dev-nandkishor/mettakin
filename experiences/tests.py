@@ -734,7 +734,7 @@ class FeedTests(TestCase):
 
         (item,) = self.items()
         self.assertEqual(item.findtext("title"), escape(story.title))
-        self.assertEqual(item.findtext("description"), escape(body[:200]))
+        self.assertEqual(item.findtext("description"), escape(body[:199] + "…"))
         self.assertEqual(item.findtext("link"), f"https://testserver{story.get_absolute_url()}")
         self.assertEqual(
             item.findtext("{http://purl.org/dc/elements/1.1/}creator"), author.username
@@ -751,6 +751,28 @@ class FeedTests(TestCase):
         self.assertEqual(changed.findtext("guid"), str(story.pk))
         self.assertEqual(changed.findtext("link"), f"https://testserver{story.get_absolute_url()}")
         self.assertEqual(changed.findtext("title"), story.title)
+
+    def test_feed_omits_non_xml_characters_from_title(self):
+        experience(member(), title="Test\x0b <title> & \ufffe")
+
+        (item,) = self.items()
+        self.assertEqual(item.findtext("title"), escape("Test <title> & "))
+
+    def test_feed_omits_non_xml_characters_from_excerpt(self):
+        experience(member(), body="Test\x0b <body> &\n\tcontinued\uffff")
+
+        (item,) = self.items()
+        self.assertEqual(item.findtext("description"), escape("Test <body> &\n\tcontinued"))
+
+    def test_feed_only_marks_an_excerpt_when_it_is_cut(self):
+        author = member()
+        for length in (10, 200, 201):
+            with self.subTest(length=length):
+                story = experience(author, body="x" * length)
+                item = self.items()[0]
+                expected = "x" * length if length <= 200 else "x" * 199 + "…"
+                self.assertEqual(item.findtext("guid"), str(story.pk))
+                self.assertEqual(item.findtext("description"), expected)
 
     def test_feed_is_public_even_when_a_member_reads_it(self):
         author, withdrawn = member(), member("test-withdrawn")
