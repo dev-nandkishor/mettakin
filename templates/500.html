@@ -1,0 +1,23 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · Mettakin</title>
+  <meta name="description" content="Mettakin could not load this page. Please try again in a little while.">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="{% static 'main.css' %}">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="{% url 'home' %}">mettakin</a>
+  </header>
+  <main class="page single">
+    <section class="panel story">
+      <h1>Something went wrong</h1>
+      <p>We couldn't load this page. Please try again in a little while.</p>
+      <a class="btn" href="{% url 'home' %}">Back to the stories</a>
+    </section>
+  </main>
+</body>
+</html>

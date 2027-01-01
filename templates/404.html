@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Page not found · Mettakin{% endblock %}
+{% block description %}This page is not available. Return to Mettakin's stories.{% endblock %}
+{% block og_title %}Page not found{% endblock %}
+{% block og_description %}This page is not available. Return to Mettakin's stories.{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block page_class %} single{% endblock %}
+{% block side_wrap %}{% endblock %}
+
+{% block main %}
+  <section class="panel story">
+    <h1>Page not found</h1>
+    <p>This page is not available. You can still read other stories.</p>
+    <a class="btn" href="{% url 'home' %}">Back to the stories</a>
+  </section>
+{% endblock %}
