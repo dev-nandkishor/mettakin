@@ -33,6 +33,12 @@
       </nav>
     </div>
 
+    {% if practices %}
+      <nav class="panel-body" aria-label="Browse practices">
+        {% include "experiences/_practice_chips.html" %}
+      </nav>
+    {% endif %}
+
     {% for experience in experiences %}
       {% include "experiences/_row.html" %}
     {% empty %}

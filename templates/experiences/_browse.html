@@ -4,7 +4,7 @@
     <div class="panel-body">
       {% if practices %}
         <h3>practice</h3>
-        <div class="chips">{% for tag in practices %}<a class="chip" href="{{ tag.get_absolute_url }}">{{ tag }}<span class="n">{{ tag.count }}</span></a>{% endfor %}</div>
+        {% include "experiences/_practice_chips.html" %}
       {% endif %}
       {% if phenomena %}
         <h3>what it was like</h3>

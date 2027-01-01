@@ -552,6 +552,38 @@ class ListedExperienceOrderingTests(TestCase):
 
 
 class HomePageTests(TestCase):
+    def test_practice_chips_are_above_the_stories_and_still_in_the_sidebar(self):
+        practice = Practice.named("Test practice")
+        story = experience(member(), practice=practice)
+        response = self.client.get(reverse("home"))
+        chip = (
+            f'<a class="chip" href="{practice.get_absolute_url()}">'
+            f'{practice}<span class="n">1</span></a>'
+        )
+        self.assertContains(response, chip, count=2, html=True)
+        self.assertContains(
+            response,
+            '<nav class="panel-body" aria-label="Browse practices">'
+            f'<div class="chips">{chip}</div></nav>',
+            html=True,
+        )
+        content = response.content.decode()
+        self.assertLess(
+            content.index('aria-label="Browse practices"'), content.index(story.get_absolute_url())
+        )
+        self.assertContains(self.client.get(practice.get_absolute_url()), story.title)
+
+    def test_practice_chips_are_omitted_when_no_practice_is_visible(self):
+        practice = Practice.named("Test community practice")
+        experience(member(), Experience.Visibility.COMMUNITY, practice=practice)
+        response = self.client.get(reverse("home"))
+        self.assertNotContains(response, 'aria-label="Browse practices"')
+        self.assertNotContains(response, practice.get_absolute_url())
+        self.client.force_login(member("reader"))
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, 'aria-label="Browse practices"')
+        self.assertContains(response, practice.get_absolute_url())
+
     def test_home_page_is_paginated(self):
         author = member()
 
