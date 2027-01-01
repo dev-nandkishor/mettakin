@@ -1,6 +1,7 @@
 import io
 import struct
 from datetime import timedelta
+from email.utils import parsedate_to_datetime
 from unittest.mock import patch
 from xml.etree import ElementTree
 
@@ -10,6 +11,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from members.models import Member
 
@@ -714,6 +716,99 @@ class SearchEngineTests(TestCase):
         for url in (reverse("home"), reverse("write"), shown.get_absolute_url()):
             with self.subTest(url=url):
                 self.assertNotContains(self.client.get(url), "noindex")
+
+
+class FeedTests(TestCase):
+    def items(self):
+        response = self.client.get("/feed/", secure=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"], "application/rss+xml; charset=utf-8")
+        feed = ElementTree.fromstring(response.content)
+        self.assertEqual(feed.tag, "rss")
+        return feed.findall("./channel/item")
+
+    def test_feed_has_plain_text_excerpt_and_stable_story_number(self):
+        author = member()
+        body = "Test <tag> & " + "x" * 210
+        story = experience(author, title="Test <title> &", body=body)
+
+        (item,) = self.items()
+        self.assertEqual(item.findtext("title"), escape(story.title))
+        self.assertEqual(item.findtext("description"), escape(body[:199] + "…"))
+        self.assertEqual(item.findtext("link"), f"https://testserver{story.get_absolute_url()}")
+        self.assertEqual(
+            item.findtext("{http://purl.org/dc/elements/1.1/}creator"), author.username
+        )
+        self.assertEqual(
+            parsedate_to_datetime(item.findtext("pubDate")), story.created_at.replace(microsecond=0)
+        )
+        self.assertEqual(item.findtext("guid"), str(story.pk))
+        self.assertEqual(item.find("guid").get("isPermaLink"), "false")
+
+        story.title = "Test new title"
+        story.save(update_fields=["title"])
+        (changed,) = self.items()
+        self.assertEqual(changed.findtext("guid"), str(story.pk))
+        self.assertEqual(changed.findtext("link"), f"https://testserver{story.get_absolute_url()}")
+        self.assertEqual(changed.findtext("title"), story.title)
+
+    def test_feed_omits_non_xml_characters_from_title(self):
+        experience(member(), title="Test\x0b <title> & \ufffe")
+
+        (item,) = self.items()
+        self.assertEqual(item.findtext("title"), escape("Test <title> & "))
+
+    def test_feed_omits_non_xml_characters_from_excerpt(self):
+        experience(member(), body="Test\x0b <body> &\n\tcontinued\uffff")
+
+        (item,) = self.items()
+        self.assertEqual(item.findtext("description"), escape("Test <body> &\n\tcontinued"))
+
+    def test_feed_only_marks_an_excerpt_when_it_is_cut(self):
+        author = member()
+        for length in (10, 200, 201):
+            with self.subTest(length=length):
+                story = experience(author, body="x" * length)
+                item = self.items()[0]
+                expected = "x" * length if length <= 200 else "x" * 199 + "…"
+                self.assertEqual(item.findtext("guid"), str(story.pk))
+                self.assertEqual(item.findtext("description"), expected)
+
+    def test_feed_is_public_even_when_a_member_reads_it(self):
+        author, withdrawn = member(), member("test-withdrawn")
+        visible = experience(author, title="Test public")
+        experience(author, Experience.Visibility.COMMUNITY, title="Test community")
+        experience(author, title="Test hidden", hidden_reason="Test reason.")
+        removed = experience(withdrawn, title="Test withdrawn")
+
+        self.assertCountEqual(
+            [item.findtext("guid") for item in self.items()], [str(visible.pk), str(removed.pk)]
+        )
+        withdrawn.withdraw_consent()
+
+        for reader in (None, author):
+            if reader:
+                self.client.force_login(reader)
+            with self.subTest(reader=reader):
+                self.assertEqual(
+                    [item.findtext("guid") for item in self.items()], [str(visible.pk)]
+                )
+
+    def test_feed_limits_the_list_to_fifty_newest_public_stories(self):
+        author = member()
+        stories = [experience(author, title=f"Test story {index}") for index in range(51)]
+        experience(author, Experience.Visibility.COMMUNITY, title="Test community")
+        self.assertEqual(
+            [item.findtext("guid") for item in self.items()],
+            [str(story.pk) for story in reversed(stories[1:])],
+        )
+
+    def test_feed_is_discoverable(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(
+            response, '<link rel="alternate" type="application/rss+xml" href="/feed/">', html=True
+        )
+        self.assertContains(self.client.get("/llms.txt"), "https://mettakin.com/feed/")
 
 
 class CanonicalURLTests(TestCase):

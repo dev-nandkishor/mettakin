@@ -1,11 +1,13 @@
 from django.urls import path
 
 from . import views
+from .feeds import StoryFeed
 
 # Slugs are <str:...> because tags and titles can be in any language.
 # Actions live outside /e/<pk>/ so no title's slug can collide with them.
 urlpatterns = [
     path("", views.home, name="home"),
+    path("feed/", StoryFeed(), name="feed"),
     path("write/", views.write, name="write"),
     path("respond/<int:respond_to>/", views.write, name="respond"),
     path("resonate/<int:pk>/", views.resonate, name="resonate"),
