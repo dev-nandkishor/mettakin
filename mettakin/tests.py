@@ -35,21 +35,33 @@ class AlertTests(TestCase):
         self.client.force_login(author)
         mail.outbox.clear()
 
-    def fail(self):
+    def request_server_error(self):
         return self.client.post(
             f"/fail/{self.experience.pk}/test-secret-title/?q=test-query",
             {"note": "test-posted"},
             HTTP_REFERER="https://example.com/test-referer",
         )
 
+    def test_server_error_page_offers_a_way_home_without_error_details(self):
+        response = self.request_server_error()
+        self.assertContains(response, "<h1>Something went wrong</h1>", status_code=500, html=True)
+        self.assertContains(
+            response,
+            f'<a class="btn" href="{reverse("home")}">Back to the stories</a>',
+            status_code=500,
+            html=True,
+        )
+        self.assertNotContains(response, SECRET_TITLE, status_code=500)
+        self.assertNotContains(response, SECRET_BODY, status_code=500)
+
     def test_error_email_names_the_error_and_view(self):
-        self.assertEqual(self.fail().status_code, 500)
+        self.assertEqual(self.request_server_error().status_code, 500)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].subject, "Server error: ValueError in fail")
         self.assertIn("in failing_view", mail.outbox[0].body)
 
     def test_error_email_carries_no_member_content(self):
-        self.fail()
+        self.request_server_error()
         email = mail.outbox[0]
         text = email.subject + email.body + "".join(str(a) for a in email.attachments)
         for secret in [
@@ -66,7 +78,7 @@ class AlertTests(TestCase):
 
     def test_repeated_errors_send_one_email(self):
         for _ in range(10):
-            self.fail()
+            self.request_server_error()
         self.assertEqual(len(mail.outbox), 1)
 
     def test_missing_pages_send_nothing(self):
@@ -79,11 +91,24 @@ class AlertTests(TestCase):
 
     @override_settings(ALERT_EMAIL="")
     def test_no_email_when_alerts_are_off(self):
-        self.assertEqual(self.fail().status_code, 500)
+        self.assertEqual(self.request_server_error().status_code, 500)
         self.assertEqual(mail.outbox, [])
 
 
 class HomeTests(TestCase):
+    def test_missing_page_offers_a_way_home(self):
+        response = self.client.get("/no-such-page/")
+        self.assertContains(response, "<h1>Page not found</h1>", status_code=404, html=True)
+        self.assertContains(
+            response,
+            f'<a class="btn" href="{reverse("home")}">Back to the stories</a>',
+            status_code=404,
+            html=True,
+        )
+        self.assertContains(
+            response, '<meta name="robots" content="noindex">', status_code=404, html=True
+        )
+
     def test_skip_link_targets_main_content(self):
         response = self.client.get(reverse("home"))
         self.assertContains(response, '<a class="skip-link" href="#content">Skip to content</a>')
