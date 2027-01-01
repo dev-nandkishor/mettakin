@@ -195,6 +195,24 @@ class PageTests(StaticLiveServerTestCase):
     def test_small_text_stands_out_in_light_mode(self):
         self.on_every_page(self.assert_accessible, [WIDE])
 
+    def test_auth_links_have_space_below_the_submit_button(self):
+        page = self.browser.new_page()
+        try:
+            for name in ("login", "join"):
+                for width in (SMALL_PHONE, PHONE, WIDE):
+                    with self.subTest(page=name, width=width):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        response = page.goto(self.live_server_url + reverse(name))
+                        self.assertEqual(response.status, 200)
+                        button = page.locator(".main .panel-body > form > button")
+                        prompt = page.locator(".main .panel-body > form + p")
+                        gap = prompt.bounding_box()["y"] - (
+                            button.bounding_box()["y"] + button.bounding_box()["height"]
+                        )
+                        self.assertGreaterEqual(gap, 8, f"{name} at {width}px: {gap}px gap")
+        finally:
+            page.close()
+
     def test_visitor_can_open_what_we_hide_from_footer(self):
         page = self.browser.new_page()
         try:

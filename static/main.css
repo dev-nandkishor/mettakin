@@ -118,7 +118,7 @@ p.dim a { text-decoration: underline; }
 .btn.big { font-size: .95rem; padding: .55rem 1rem; }
 .btn .i { transition: transform .15s; }
 .side .btn { white-space: normal; text-align: left; }
-.side .panel-body > form + p { margin-top: .55rem; }
+.panel-body > form + p { margin-top: .55rem; }
 
 @media (max-width: 40rem) {
   .bar .btn.ghost .label-text { display: none; }
