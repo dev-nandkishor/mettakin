@@ -5,7 +5,6 @@ Run it with: scripts/check-pages
 
 import os
 from pathlib import Path
-from unittest import expectedFailure
 
 from axe_playwright_python.sync_playwright import Axe
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -184,16 +183,7 @@ class PageTests(StaticLiveServerTestCase):
         self.on_every_page(self.assert_accessible, [PHONE, WIDE], scheme="dark")
 
     def test_accessible_in_light_mode(self):
-        def check(page):
-            self.assert_accessible(page, **{"color-contrast": {"enabled": False}})
-
-        self.on_every_page(check, [PHONE, WIDE])
-
-    # Fails until https://github.com/mettakin/mettakin/issues/44 is done. Then this turns red:
-    # delete it, and the exception for color-contrast above.
-    @expectedFailure
-    def test_small_text_stands_out_in_light_mode(self):
-        self.on_every_page(self.assert_accessible, [WIDE])
+        self.on_every_page(self.assert_accessible, [PHONE, WIDE])
 
     def test_auth_links_have_space_below_the_submit_button(self):
         page = self.browser.new_page()
